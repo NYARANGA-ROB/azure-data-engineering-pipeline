@@ -5,6 +5,7 @@
 
 SHOW CATALOGS;
 
+-- Set this to the catalog the Gold notebook wrote to (its "catalog" widget, or the workspace default).
 USE CATALOG databricks_supplychain_dev;
 
 SHOW SCHEMAS;
