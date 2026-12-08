@@ -8,7 +8,7 @@
   "runtime_engine": "STANDARD",
   "spark_conf": {
     "spark.executor.cores": "4",
-    "spark.executor.memory": "10g",
+    "spark.executor.memory": "8g",
     "spark.sql.shuffle.partitions": "200",
     "spark.sql.adaptive.enabled": "true",
     "spark.databricks.io.cache.enabled": "false",
