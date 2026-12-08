@@ -1,0 +1,139 @@
+{
+  "study": "Design and Evaluation of a Cloud-Based Big Data Processing Pipeline",
+  "hypotheses": {
+    "E1": "Execution time increases with dataset size.",
+    "E2": "A larger configuration reduces execution time, but not in proportion to the extra resources and estimated cost."
+  },
+  "constants": {
+    "operations": [
+      "schema check",
+      "drop incomplete rows",
+      "drop exact duplicate trips",
+      "clean implausible trips",
+      "derive pickup period and trip duration",
+      "aggregate trip count, average distance and fare totals overall, by month and by pickup location"
+    ],
+    "input_format": "parquet",
+    "output_format": "parquet",
+    "cloud_region": "eastus",
+    "storage_account": "stnyctaxi18917",
+    "raw_trips_path": "abfss://raw-landing@stnyctaxi18917.dfs.core.windows.net/yellow_taxi/",
+    "subset_root": "abfss://raw-landing@stnyctaxi18917.dfs.core.windows.net/experiments/subsets",
+    "output_root": "abfss://raw-landing@stnyctaxi18917.dfs.core.windows.net/experiments/outputs",
+    "spark_runtime": "Databricks Runtime 17.3 LTS",
+    "spark_version_id": "17.3.x-scala2.13",
+    "photon": false,
+    "spark_sql_shuffle_partitions": 200,
+    "spark_sql_adaptive_enabled": true,
+    "cache_mode_for_official_runs": "cold",
+    "measurement": "job_seconds excludes cluster startup, executor warmup and output deletion"
+  },
+  "dataset_sizes": [
+    {
+      "id": "S",
+      "label": "small",
+      "max_rows": 2000000,
+      "rule": "First 2,000,000 trips in the canonical order."
+    },
+    {
+      "id": "M",
+      "label": "medium",
+      "max_rows": 10000000,
+      "rule": "First 10,000,000 trips in the same order. Contains S."
+    },
+    {
+      "id": "L",
+      "label": "large",
+      "max_rows": null,
+      "rule": "Every ingested trip. Contains M and S."
+    }
+  ],
+  "canonical_order": [
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+    "VendorID",
+    "PULocationID",
+    "DOLocationID",
+    "fare_amount",
+    "total_amount",
+    "passenger_count"
+  ],
+  "configurations": [
+    {
+      "id": "C1",
+      "label": "single_node_baseline",
+      "role": "baseline",
+      "node_type": "Standard_D4ds_v4",
+      "driver_nodes": 1,
+      "workers": 0,
+      "cores_per_executor": 4,
+      "executor_memory": "10g",
+      "node_memory_gb": 16,
+      "p": 4,
+      "p_definition": "Executor cores available to tasks. Single-node mode uses the one machine's 4 vCores.",
+      "single_node": true
+    },
+    {
+      "id": "C2",
+      "label": "two_workers",
+      "role": "distributed",
+      "node_type": "Standard_D4ds_v4",
+      "driver_nodes": 1,
+      "workers": 2,
+      "cores_per_executor": 4,
+      "executor_memory": "10g",
+      "node_memory_gb": 16,
+      "p": 8,
+      "p_definition": "Worker executor cores only (2 workers x 4 vCores). The driver is not counted.",
+      "single_node": false
+    },
+    {
+      "id": "C3",
+      "label": "four_workers",
+      "role": "distributed",
+      "node_type": "Standard_D4ds_v4",
+      "driver_nodes": 1,
+      "workers": 4,
+      "cores_per_executor": 4,
+      "executor_memory": "10g",
+      "node_memory_gb": 16,
+      "p": 16,
+      "p_definition": "Worker executor cores only (4 workers x 4 vCores). The driver is not counted.",
+      "single_node": false
+    }
+  ],
+  "replicates": 3,
+  "run_order_seed": 7200,
+  "pricing": {
+    "cost_source": "estimate",
+    "currency": "GBP",
+    "region": "eastus",
+    "list_price_currency": "USD",
+    "gbp_per_usd": 0.768346,
+    "fx_as_of": "2026-12-03T00:02:31Z",
+    "fx_source": "ExchangeRate-API open.er-api.com USD snapshot",
+    "vm_hourly_usd": 0.226,
+    "vm_price_note": "Linux pay-as-you-go list price for Standard_D4ds_v4 in East US, published Azure retail price (0.226 USD/hour), converted to pounds with gbp_per_usd.",
+    "dbu_per_node_hour": 0.75,
+    "dbu_price_usd": 0.3,
+    "dbu_note": "Jobs Compute, Photon off, Premium tier. D4ds v4 is 0.75 DBU/hour on the Azure Databricks price list. Premium Jobs Compute list price is 0.30 USD per DBU-hour before conversion to pounds.",
+    "formula": "cost_per_run_gbp = (vm_hourly_usd + dbu_per_node_hour * dbu_price_usd) * gbp_per_usd * node_count * job_seconds / 3600",
+    "node_count_rule": "Single-node uses 1 billable machine. Distributed configs bill the driver plus each worker.",
+    "excluded_from_estimate": [
+      "cluster startup",
+      "storage",
+      "NAT gateway",
+      "Data Factory",
+      "tax and discounts"
+    ],
+    "actual_charges_note": "The lakehouse build bill in the README is an actual Azure invoice, converted from rupees to pounds. Figures produced by this formula are estimates and must be reported separately from that invoice."
+  },
+  "quality_rules": [
+    "Drop rows missing pickup or dropoff timestamp, passenger_count, trip_distance, fare_amount, total_amount or PULocationID.",
+    "Drop exact duplicate rows.",
+    "Keep passenger_count > 0.",
+    "Keep trip_distance > 0.",
+    "Keep fare_amount > 0 and total_amount > 0.",
+    "Keep dropoff timestamp after pickup timestamp."
+  ]
+}
