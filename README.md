@@ -6,7 +6,7 @@
 [![Power BI](https://img.shields.io/badge/Power%20BI-Reporting-F2C811?style=for-the-badge&logo=powerbi&logoColor=black)](https://powerbi.microsoft.com)
 [![Status](https://img.shields.io/badge/Status-Complete-brightgreen?style=for-the-badge)](https://github.com/TejasML/azure-data-engineering-pipeline)
 
-> End-to-end cloud data engineering pipeline that ingests, transforms, and models **36M+ NYC Yellow Taxi trip records** using a fully automated, metadata-driven Medallion Architecture on Azure — built for scale, cost-efficiency, and BI-ready output.
+> End-to-end cloud data engineering pipeline that ingests, transforms, and models **39.5M NYC Yellow Taxi trip records** (July 2025 to April 2026) using a fully automated, metadata-driven Medallion Architecture on Azure — built for scale, cost-efficiency, and BI-ready output.
 
 ---
 
@@ -43,7 +43,7 @@ This project implements the cloud batch pipeline from the CMP7200 proposal *Desi
 - **Cost-optimized** — processed 36M+ records for under £11 using deliberate infrastructure choices.
 
 **Dataset:** [NYC TLC Yellow Taxi Trip Records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)
-Monthly Parquet files | **36M+ rows** | Schema: 19 columns including timestamps, coordinates, fares, tips, and payment types
+Monthly Parquet files | **39.5M rows** (10 months, July 2025 to April 2026) | Schema: 19 columns including timestamps, coordinates, fares, tips, and payment types
 
 ---
 
@@ -54,14 +54,14 @@ The research questions ask how dataset size and processing configuration change 
 | Factor | Levels |
 | --- | --- |
 | Dataset size | **S** first 2,000,000 trips, **M** first 10,000,000 trips, **L** all ingested trips. S is a prefix of M, and both are prefixes of L, using one canonical sort. |
-| Configuration | **C1** single-node baseline (4 cores), **C2** driver + 2 workers (p = 8), **C3** driver + 4 workers (p = 16). All use `Standard_D4ds_v4`. |
+| Configuration | **C1** single-node baseline (4 cores), **C2** driver + 2 workers (p = 8), **C3** driver + 4 workers (p = 16). Workers are always `Standard_D4ds_v4`. The specs give the driver the same type; the C2 runs used a `Standard_D4d_v4` driver (same 4 vCores, 16 GB and East US list price) because the subscription's D4ds_v4 quota was 10 vCPUs. The driver runs no tasks and is not counted in p. |
 | Replicates | 3, interleaved by `experiments/run_order.json` (seed 7200): every pair runs once per replicate, in a fresh shuffled order each replicate. 27 official runs, all cold cache. |
 
 Every timed run does the same work and writes Parquet: drop incomplete and duplicate rows, keep positive passenger counts, distances and fares, keep a positive trip duration, then compute trip count, average distance and fare totals overall, by month and by pickup location (`sql/analytical_workload.sql`). Shuffle partitions stay at 200. File format is not varied. The cleaned data is not cached, so each of the three aggregates re-reads and re-cleans the input; that repeated work is part of the fixed workload for every configuration.
 
 `job_seconds` starts at the Parquet read and stops when the aggregates have been written. Cluster startup, the one-row executor warmup and deletion of the previous output are stored separately and are not part of throughput or the cost estimate.
 
-**Validity checks.** Before timing, `run_trial` compares the live cluster with the requested configuration: it must be a Databricks cluster, of node type `Standard_D4ds_v4`, with the expected number of executors (driver only for C1, driver + 2 or + 4 workers for C2 and C3). A mismatch fails the run. Cold runs also switch off the Databricks disk cache (`spark.databricks.io.cache.enabled=false`, set in the cluster specs too). `--allow-unvalidated-cluster` lets you smoke-test elsewhere, but such runs are logged as `dry_run` and `analyze` keeps them out of every mean, as it does any older run without `cluster_validated: true`. The 11 local Spark runs made while building the harness are kept in `experiments/results/local_dry_runs.jsonl` for reference only; they all ran on one PC and do not measure C1, C2 or C3.
+**Validity checks.** Before timing, `run_trial` compares the live cluster with the requested configuration: it must be a Databricks cluster whose worker node type is `Standard_D4ds_v4`, with the expected number of executors (driver only for C1, driver + 2 or + 4 workers for C2 and C3). A mismatch fails the run. Cold runs also switch off the Databricks disk cache (`spark.databricks.io.cache.enabled=false`, set in the cluster specs too). `--allow-unvalidated-cluster` lets you smoke-test elsewhere, but such runs are logged as `dry_run` and `analyze` keeps them out of every mean, as it does any older run without `cluster_validated: true`. The 11 local Spark runs made while building the harness are kept in `experiments/results/local_dry_runs.jsonl` for reference only; they all ran on one PC and do not measure C1, C2 or C3.
 
 ```text
 throughput (MB/s) = input size (MB) / job_seconds
@@ -88,7 +88,7 @@ python -m experiments.run_trial --dataset-size S --configuration C1 --replicate 
 python -m experiments.analyze experiments/results/runs.jsonl
 ```
 
-On Databricks, `databricks/04_experiment_trial.ipynb` calls the same trial function. Repeat it in the order in `experiments/run_order.json`. By default it appends to `experiments/results/runs.jsonl` inside the repo folder, so results survive cluster auto-termination; commit that file after each session. Copy each cluster's startup time from the job page into `cluster_startup_seconds`. Failed runs are appended to the JSONL log and are left out of the means. `python -m experiments.analyze` reports mean, standard deviation and range, plus speed-up, parallel efficiency, estimated cost per GB, CPU utilisation, slot occupancy, peak heap share and disk spill.
+On Databricks, clone this repository as a Git folder, start the configuration's cluster and run `databricks/05_run_session.ipynb` on it. It runs `databricks/04_experiment_trial.ipynb` for every trial of that configuration in the order in `experiments/run_order.json` (set `prepare_subsets` to `yes` the first time). By default it appends to `experiments/results/runs.jsonl` inside the repo folder, so results survive cluster auto-termination; commit that file after each session. Copy each cluster's startup time from the job page into `cluster_startup_seconds`. Failed runs are appended to the JSONL log and are left out of the means. `python -m experiments.analyze` reports mean, standard deviation and range, plus speed-up, parallel efficiency, estimated cost per GB, CPU utilisation, slot occupancy, peak heap share and disk spill.
 
 It also draws the Chapter 5 figures into `experiments/results/charts/` (needs matplotlib; `--no-charts` skips them, `--charts-dir` moves them), drawing only the cells that have runs so far:
 
@@ -164,8 +164,8 @@ The pipeline is controlled by a small config file (`config/months.json`) stored 
 
 ```json
 [
-  { "year": "2024", "month": "01" },
-  { "year": "2024", "month": "02" },
+  { "year": "2025", "month": "07" },
+  { "year": "2025", "month": "08" },
   ...
 ]
 ```
@@ -185,8 +185,10 @@ The pipeline is controlled by a small config file (`config/months.json`) stored 
 
 **Linked services configured in ADF:**
 - `LS_NYC_TAXI_SOURCE` — HTTP dataset pointing to the NYC TLC public Parquet endpoint
-- `LS_ADLS_GEN2` — ADLS Gen2, authenticated with a credential stored encrypted in ADF
-- `LS_AZURE_DATABRICKS` — Databricks workspace, existing interactive cluster, credential stored encrypted in ADF
+- `LS_ADLS_GEN2` — ADLS Gen2, authenticated with the factory's managed identity (Storage Blob Data Contributor on the account)
+- `LS_AZURE_DATABRICKS` — Databricks workspace, authenticated with the factory's managed identity (Contributor on the workspace). Each notebook runs on a new single-node `Standard_D4ds_v4` job cluster (DBR 17.3, single-user access mode)
+
+The pipeline parameter `notebook_dir` gives the workspace folder holding the notebooks, for example the `databricks/` folder of a Databricks Git folder cloned from this repository.
 
 ---
 
@@ -206,7 +208,7 @@ The Bronze layer is the **immutable raw store** — data is written exactly as r
 
 | Path                       | Rows (approx.) | Description                              |
 | -------------------------- | -------------- | ---------------------------------------- |
-| `bronze/yellow_taxi`       | 36M+           | Raw trip records, all months combined    |
+| `bronze/yellow_taxi`       | 39.5M          | Raw trip records, all months combined    |
 | `bronze/taxi_zone_lookup`  | 265            | NYC zone → borough/service zone mapping  |
 
 **Key design decision:** Delta Lake is used even at the Bronze layer (not raw Parquet) for ACID writes. Because each run rebuilds the table with `overwrite` from everything in `raw-landing/`, a failed run can simply be re-run without creating duplicates.
@@ -258,6 +260,8 @@ This enrichment enables borough-level and corridor-level analysis in Power BI wi
 The Gold layer is the **analytical serving layer**, structured as a Star Schema for a Power BI Import-mode model. Dimensions are distinct values taken from Silver, and `fact_trips` joins to them on the TLC's own codes (natural keys); no surrogate keys are generated.
 
 **Notebook:** `databricks/03_gold_transformation.ipynb`
+
+The notebook writes each table as Delta files under `gold/`, then registers them as tables in the `gold` schema of a Unity Catalog catalog: the one named in its `catalog` widget, or the workspace's default catalog when that is blank.
 
 **Star Schema:**
 
@@ -333,7 +337,7 @@ Databricks Notebooks
 ```
 
 - Storage account key → stored in Key Vault, fetched via Secret Scope at notebook runtime
-- ADF's own linked-service credentials are stored encrypted inside the factory, not in Key Vault
+- ADF stores no credentials: it reaches ADLS and Databricks with its managed identity
 - No `.env` files, no hardcoded connection strings, no credentials in Git history
 - Azure RBAC controls which identities can read Key Vault secrets
 
@@ -342,7 +346,7 @@ Databricks Notebooks
 | Property         | Value                    | Cost Impact                                |
 | ---------------- | ------------------------ | ------------------------------------------ |
 | Runtime          | DBR 17.3 LTS             | LTS = stable, no upgrade churn             |
-| Node Type        | Standard_D4ds_v4         | 16 GB RAM, 4 vCores — sufficient for 36M rows |
+| Node Type        | Standard_D4ds_v4         | 16 GB RAM, 4 vCores — sufficient for 39.5M rows |
 | Mode             | Single Node              | Eliminates driver + worker split overhead  |
 | Auto-termination | 15 minutes               | Cluster shuts down immediately after job   |
 | Unity Catalog    | Enabled                  | Fine-grained table-level access control    |
@@ -405,7 +409,8 @@ azure-data-engineering-pipeline/
 │   ├── 01_bronze_ingestion.ipynb       # Parquet → Bronze Delta (raw, append-only)
 │   ├── 02_silver_transformation.ipynb  # Bronze → Silver (DQ filters, feature engineering)
 │   ├── 03_gold_transformation.ipynb    # Silver → Gold (star schema)
-│   └── 04_experiment_trial.ipynb       # One timed Chapter 3 trial
+│   ├── 04_experiment_trial.ipynb       # One timed Chapter 3 trial
+│   └── 05_run_session.ipynb            # Every trial for one configuration, in run order
 │
 ├── experiments/
 │   ├── design.json                     # Sizes, clusters, pricing, quality rules
@@ -418,7 +423,8 @@ azure-data-engineering-pipeline/
 │   ├── analyze.py                      # Mean, spread, speed-up, efficiency, cost
 │   ├── charts.py                       # Chapter 5 figures and results_table.csv
 │   └── results/
-│       ├── runs.jsonl                  # Official run log (created by the first trial)
+│       ├── runs.jsonl                  # Official run log (C1 runs from Azure so far)
+│       ├── summary.json                # analyze output for the runs so far
 │       └── local_dry_runs.jsonl        # Local harness smoke tests, not study data
 │
 ├── sql/
@@ -466,7 +472,7 @@ azure-data-engineering-pipeline/
 Every infrastructure choice in this project was made with cost in mind alongside functionality:
 
 **1. Single-Node Databricks Cluster**
-Using a `Standard_D4ds_v4` single-node cluster instead of a multi-node cluster eliminates the driver/worker VM split. For a dataset of this size (36M rows), a single node with 16 GB RAM and 4 vCores processes Silver and Gold transformations efficiently using local Spark mode. This alone reduces Databricks cost by ~50% vs a 2-node setup.
+Using a `Standard_D4ds_v4` single-node cluster instead of a multi-node cluster eliminates the driver/worker VM split. For a dataset of this size (39.5M rows), a single node with 16 GB RAM and 4 vCores processes Silver and Gold transformations efficiently using local Spark mode. This alone reduces Databricks cost by ~50% vs a 2-node setup.
 
 **2. 15-Minute Auto-Termination**
 The cluster shuts down automatically after 15 minutes of inactivity. Since ADF triggers notebooks sequentially (Bronze → Silver → Gold), the cluster stays active only during active processing and terminates immediately after the Gold notebook completes. No idle compute billing.

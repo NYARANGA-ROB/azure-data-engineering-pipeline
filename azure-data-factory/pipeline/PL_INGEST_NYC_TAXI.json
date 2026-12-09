@@ -132,7 +132,10 @@
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"notebookPath": "/Users/salunkhetejas501@gmail.com/01_bronze_ingestion"
+					"notebookPath": {
+						"value": "@concat(pipeline().parameters.notebook_dir, '/01_bronze_ingestion')",
+						"type": "Expression"
+					}
 				},
 				"linkedServiceName": {
 					"referenceName": "LS_AZURE_DATABRICKS",
@@ -159,7 +162,10 @@
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"notebookPath": "/Users/salunkhetejas501@gmail.com/02_silver_transformation"
+					"notebookPath": {
+						"value": "@concat(pipeline().parameters.notebook_dir, '/02_silver_transformation')",
+						"type": "Expression"
+					}
 				},
 				"linkedServiceName": {
 					"referenceName": "LS_AZURE_DATABRICKS",
@@ -186,7 +192,10 @@
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"notebookPath": "/Users/salunkhetejas501@gmail.com/03_gold_transformation"
+					"notebookPath": {
+						"value": "@concat(pipeline().parameters.notebook_dir, '/03_gold_transformation')",
+						"type": "Expression"
+					}
 				},
 				"linkedServiceName": {
 					"referenceName": "LS_AZURE_DATABRICKS",
@@ -194,6 +203,12 @@
 				}
 			}
 		],
+		"parameters": {
+			"notebook_dir": {
+				"type": "string",
+				"defaultValue": "/Users/<your-user>/azure-data-engineering-pipeline/databricks"
+			}
+		},
 		"annotations": [],
 		"lastPublishTime": "2026-06-13T13:39:52Z"
 	},
